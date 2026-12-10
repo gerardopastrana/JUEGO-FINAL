@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="20" tilewidth="32" tileheight="32" infinite="0" nextlayerid="3" nextobjectid="6">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="20" tilewidth="32" tileheight="32" infinite="0" nextlayerid="4" nextobjectid="21">
  <tileset firstgid="1" source="day2.tsx"/>
  <layer id="1" name="Capa de patrones 1" width="30" height="20">
   <data encoding="csv">
@@ -26,20 +26,25 @@
 </data>
  </layer>
  <objectgroup id="2" name="Capa de Objetos 1">
-  <object id="1" x="714.801" y="256.19">
-   <polygon points="0,0 -30.0469,27.6748 -3.95355,46.6518 24.512,67.2103 178.7,64.8382 208.747,34.7912 196.887,12.6513"/>
-  </object>
   <object id="2" x="747.22" y="590.66">
    <polygon points="0,0 0,-94.8851 20.5584,-92.513 21.3491,-113.862 71.1638,-117.025 71.9545,34.0005 0,32.4191"/>
   </object>
-  <object id="3" x="121.769" y="317.074">
-   <polygon points="0,0 0.790709,52.1868 94.0944,29.2562 90.9316,-12.6513"/>
+ </objectgroup>
+ <objectgroup id="3" name="rutas">
+  <object id="16" x="738.522" y="332.889">
+   <polyline points="0,0 137.583,-2.37213"/>
   </object>
-  <object id="4" x="389.82" y="279.911">
-   <polygon points="0,0 0.790709,21.3491 35.5819,22.9306 35.5819,-4.74426"/>
+  <object id="17" x="687.917" y="124.932">
+   <polyline points="0,0 88.5594,-1.58142"/>
   </object>
-  <object id="5" x="464.146" y="197.677">
-   <polygon points="0,0 56.1404,57.7218 30.0469,21.3491 -2.37213,56.1404 51.3961,1.58142 24.512,20.5584"/>
+  <object id="18" x="406.425" y="593.032">
+   <polyline points="0,0 68.001,-23.7213 161.305,-4.74426"/>
+  </object>
+  <object id="19" x="323.4" y="141.537">
+   <polyline points="0,0 2.37213,49.8147 37.1633,62.466"/>
+  </object>
+  <object id="20" x="475.216" y="444.379">
+   <polyline points="0,0 93.3037,-26.8841"/>
   </object>
  </objectgroup>
 </map>

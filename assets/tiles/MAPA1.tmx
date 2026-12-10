@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="20" tilewidth="32" tileheight="32" infinite="0" nextlayerid="3" nextobjectid="9">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="30" height="20" tilewidth="32" tileheight="32" infinite="0" nextlayerid="4" nextobjectid="22">
  <tileset firstgid="1" source="day1.tsx"/>
  <layer id="1" name="Capa de patrones 1" width="30" height="20">
   <data encoding="csv">
@@ -32,14 +32,22 @@
   <object id="3" x="334" y="67">
    <polygon points="0,0 -3,124 15,123 15,4"/>
   </object>
-  <object id="4" x="456" y="219">
-   <polygon points="0,0 -1,36 20,36 19,1"/>
+  <object id="17" x="654" y="94">
+   <polyline points="0,0 57,77"/>
   </object>
-  <object id="5" x="735" y="459">
-   <polygon points="0,0 17,36 18,27 11,9 65,30 68,23"/>
+  <object id="18" x="454" y="584">
+   <polyline points="0,0 84,-43 161,-4"/>
   </object>
-  <object id="8" x="770" y="200">
-   <polygon points="0,0 -31,18 -41,34 -30,47 -3,56 10,45 13,30 13,13"/>
+  <object id="21" x="775" y="318">
+   <polyline points="0,0 -83,-1"/>
+  </object>
+ </objectgroup>
+ <objectgroup id="3" name="rutas">
+  <object id="14" x="763" y="582">
+   <polyline points="0,0 129,0"/>
+  </object>
+  <object id="15" x="848" y="62">
+   <polyline points="0,0 59,39 61,102"/>
   </object>
  </objectgroup>
 </map>
