@@ -77,6 +77,7 @@ class Enemy:
     - 5 estados animados: quieto, caminar, saltar, atacar (o disparar), daño
     - 3 modos de patrullaje: patrulla_ab, patrulla_waypoints, patrulla_fsm
       (si no se indica modo, se elige uno al azar)
+    - Rutas cerradas (circuito) o abiertas (ida y vuelta)
     """
 
     MODO_AB = "patrulla_ab"
@@ -102,6 +103,8 @@ class Enemy:
         ruta=None,
         multiplicador_oleada=1.0,
         rango_deteccion=None,        # None = usa el rango del catálogo
+        ruta_cerrada=True,           # True = circuito, False = ida y vuelta
+        waypoint_inicial=0,          # punto de la ruta donde empieza
     ):
         self.tipo_clave = tipo_clave
         cfg = CATALOGO_ENEMIGOS[tipo_clave]
@@ -169,8 +172,10 @@ class Enemy:
                 (self.pos_x + sx * w, self.pos_y + sy * h),
                 (self.pos_x, self.pos_y + sy * h),
             ]
+            ruta_cerrada = True  # el circuito generado aquí siempre es cerrado
 
-        self.waypoint_index = 0
+        self.ruta_cerrada = ruta_cerrada
+        self.waypoint_index = waypoint_inicial % max(1, len(self.ruta))
         self.waypoint_direction = 1
         self.persiguiendo = False
 
@@ -312,6 +317,20 @@ class Enemy:
             return True
         return False
 
+    def _avanzar_waypoint(self):
+        """Pasa al siguiente punto: circuito si la ruta es cerrada, ida y vuelta si es abierta."""
+        n = len(self.ruta)
+        if n < 2:
+            return
+        if self.ruta_cerrada:
+            self.waypoint_index = (self.waypoint_index + 1) % n
+            return
+        siguiente = self.waypoint_index + self.waypoint_direction
+        if siguiente >= n or siguiente < 0:
+            self.waypoint_direction *= -1
+            siguiente = self.waypoint_index + self.waypoint_direction
+        self.waypoint_index = siguiente
+
     # ------------------------------------------------------------------
     # PATRULLA A <-> B
     # ------------------------------------------------------------------
@@ -365,7 +384,7 @@ class Enemy:
         tx, ty = self.ruta[self.waypoint_index]
         dist_wp = math.hypot(tx - self.rect.centerx, ty - self.rect.centery)
         if dist_wp <= max(12.0, self.speed * 2.5) or self._detectar_atasco():
-            self.waypoint_index = (self.waypoint_index + 1) % len(self.ruta)
+            self._avanzar_waypoint()
             tx, ty = self.ruta[self.waypoint_index]
 
         self._mover_hacia_punto(tx, ty, collision_rects, map_width, map_height, 0.90)
@@ -423,7 +442,7 @@ class Enemy:
                 math.hypot(tx - self.rect.centerx, ty - self.rect.centery) <= max(12.0, self.speed * 2.5)
                 or self._detectar_atasco()
             ):
-                self.waypoint_index = (self.waypoint_index + 1) % len(self.ruta)
+                self._avanzar_waypoint()
                 tx, ty = self.ruta[self.waypoint_index]
             self._mover_hacia_punto(tx, ty, collision_rects, map_width, map_height, 0.80)
             return True

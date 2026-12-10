@@ -17,11 +17,15 @@ from ui import UIManager
 from weapons import Bullet, Weapon
 
 
+PROPORCION_CON_RUTA = 0.6      # % de enemigos por oleada que patrullan rutas del TMX
+RANGO_DETECCION_RUTA = 150     # detección reducida para que patrullen en vez de perseguir siempre
+
+
 def asegurar_tilesets_mapas():
     """Genera texturas de respaldo 1672x941 solo si faltan los PNG de day1..day4."""
     base = "assets/tiles"
     especificaciones = [
-       
+
         ("Cementerio bélico bajo la luna.png", (42, 48, 62), (28, 34, 48), (64, 74, 92)),
         ("Campo de batalla en ruinas WWII.png", (76, 68, 54), (58, 50, 40), (96, 86, 68)),
         ("zobies.png", (128, 114, 84), (96, 86, 66), (72, 102, 120)),
@@ -85,17 +89,20 @@ def extraer_datos_mapa(tmx):
 
     for layer in tmx.layers:
         nombre = getattr(layer, "name", "").lower()
-        if "collision" in nombre or "colision" in nombre or "objetos" in nombre:
+        es_ruta = "ruta" in nombre or "route" in nombre or "path" in nombre
+
+        # Las rutas se revisan primero: una capa "rutas_objetos" no debe tratarse como colisión
+        if es_ruta:
+            for obj in layer:
+                if hasattr(obj, "points") and obj.points and len(obj.points) > 1:
+                    rutas.append([(float(p[0]), float(p[1])) for p in obj.points])
+        elif "collision" in nombre or "colision" in nombre or "objetos" in nombre:
             for obj in layer:
                 if hasattr(obj, "points") and obj.points and len(obj.points) >= 3:
                     pts = [(float(p[0]), float(p[1])) for p in obj.points]
                     colisiones.extend(_poligono_a_rects(pts))
                 elif hasattr(obj, "width") and hasattr(obj, "height") and obj.width > 0 and obj.height > 0:
                     colisiones.append(pygame.Rect(obj.x, obj.y, obj.width, obj.height))
-        elif "ruta" in nombre or "route" in nombre or "path" in nombre:
-            for obj in layer:
-                if hasattr(obj, "points") and obj.points and len(obj.points) > 1:
-                    rutas.append([(float(p[0]), float(p[1])) for p in obj.points])
 
     # Fallback: buscar objetos sueltos si no hubo capas de colisión
     if not colisiones:
@@ -252,6 +259,12 @@ class JuegoSupervivencia:
         self.map_height = self.tmx_data.height * self.tmx_data.tileheight
         self.collision_rects, self.rutas_actuales = extraer_datos_mapa(self.tmx_data)
 
+        # Verificación: confirma que el mapa realmente trae rutas
+        print(
+            f"[Nivel {cfg['numero']}] rutas detectadas: {len(self.rutas_actuales)}",
+            [len(r) for r in self.rutas_actuales],
+        )
+
         self.trinchera_rect = pygame.Rect(*cfg["trinchera"])
         self.zoom = 0.78 if self.map_width >= 1200 else 0.96
 
@@ -327,21 +340,34 @@ class JuegoSupervivencia:
 
         self.enemigos = []
         rutas_disponibles = list(self.rutas_actuales)
+        cantidad = cfg_oleada["cantidad"]
 
-        # Solo una parte de los enemigos usará rutas (máximo 1 por ruta)
-        max_con_ruta = min(len(rutas_disponibles), max(1, cfg_oleada["cantidad"] // 3))
-        indices_con_ruta = set(random.sample(range(cfg_oleada["cantidad"]), max_con_ruta)) if max_con_ruta > 0 else set()
+        # Una proporción alta de enemigos patrulla las rutas del TMX
+        if rutas_disponibles:
+            max_con_ruta = max(1, int(cantidad * PROPORCION_CON_RUTA))
+            max_con_ruta = min(max_con_ruta, cantidad)
+            indices_con_ruta = set(random.sample(range(cantidad), max_con_ruta))
+        else:
+            indices_con_ruta = set()
+
         ruta_idx = 0
+        usos_ruta = {}   # cuántos enemigos ya asignados a cada ruta
 
-        for i in range(cfg_oleada["cantidad"]):
+        for i in range(cantidad):
             tipo = cfg_oleada["tipos"][i % len(cfg_oleada["tipos"])]
             modo = modos[i % len(modos)]
+            con_ruta = i in indices_con_ruta
+            wp_ini = 0
 
-            if i in indices_con_ruta and rutas_disponibles:
+            if con_ruta:
                 # Este enemigo usa una ruta del TMX
-                ruta = rutas_disponibles[ruta_idx % len(rutas_disponibles)]
+                r_i = ruta_idx % len(rutas_disponibles)
                 ruta_idx += 1
-                ex, ey = ruta[0]
+                ruta = rutas_disponibles[r_i]
+                k = usos_ruta.get(r_i, 0)
+                usos_ruta[r_i] = k + 1
+                wp_ini = k % len(ruta)          # cada enemigo empieza en un punto distinto
+                ex, ey = ruta[wp_ini]
                 if len(ruta) == 2:
                     modo = Enemy.MODO_AB
                 else:
@@ -371,6 +397,9 @@ class JuegoSupervivencia:
                 modo_patrulla=modo,
                 ruta=ruta,
                 multiplicador_oleada=mult,
+                rango_deteccion=RANGO_DETECCION_RUTA if con_ruta else None,
+                ruta_cerrada=False,          # rutas del TMX y de avance: ida y vuelta
+                waypoint_inicial=wp_ini,
             )
             enemigo.speed *= params_dif["enemigo_vel"]
             enemigo.damage = max(4, int(enemigo.damage * params_dif["enemigo_dano"]))
