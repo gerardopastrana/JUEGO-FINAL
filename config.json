@@ -1,0 +1,22 @@
+{
+  "volumen_musica": 0.7,
+  "volumen_sfx": 1.0,
+  "resolucion_idx": 1,
+  "pantalla_completa": false,
+  "dificultad": "Normal",
+  "tutorial_activo": true,
+  "controles": {
+    "arriba": 119,
+    "abajo": 115,
+    "izquierda": 97,
+    "derecha": 100,
+    "saltar": 32,
+    "hacha": 114,
+    "espada": 116,
+    "escudo": 101,
+    "curar": 104,
+    "cambiar_arma": 113,
+    "inventario": 105,
+    "pausa": 112
+  }
+}
