@@ -4,7 +4,7 @@
   "resolucion_idx": 1,
   "pantalla_completa": false,
   "dificultad": "Normal",
-  "tutorial_activo": true,
+  "tutorial_activo": false,
   "controles": {
     "arriba": 119,
     "abajo": 115,

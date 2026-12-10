@@ -10,7 +10,7 @@ from configuracion import ACCIONES_ORDEN, Configuracion
 from enemy import Enemy
 from estado_global import EstadoGlobal
 from inventario import Inventario
-from items import ObjetoRecolectable, PortalNivel
+from items import ObjetoRecolectable
 from player import Player
 from tutorial import TutorialInteractivo
 from ui import UIManager
@@ -21,11 +21,11 @@ def asegurar_tilesets_mapas():
     """Genera texturas de respaldo 1672x941 solo si faltan los PNG de day1..day4."""
     base = "assets/tiles"
     especificaciones = [
-        ("Campo de batalla en ruinas WWII.png", (76, 68, 54), (58, 50, 40), (96, 86, 68)),
+       
         ("Cementerio bélico bajo la luna.png", (42, 48, 62), (28, 34, 48), (64, 74, 92)),
+        ("Campo de batalla en ruinas WWII.png", (76, 68, 54), (58, 50, 40), (96, 86, 68)),
         ("zobies.png", (128, 114, 84), (96, 86, 66), (72, 102, 120)),
         ("Trinchera entre niebla tóxica.png", (52, 68, 52), (38, 50, 38), (82, 118, 72)),
-        
     ]
     for nombre, col_base, col_osc, col_det in especificaciones:
         ruta = os.path.join(base, nombre)
@@ -34,7 +34,6 @@ def asegurar_tilesets_mapas():
         surf = pygame.Surface((1672, 941))
         surf.fill(col_base)
         rng = random.Random(nombre)
-        # Franja de suelo / cráteres / tablones de trinchera
         for _ in range(180):
             cx = rng.randint(0, 1672)
             cy = rng.randint(0, 941)
@@ -86,7 +85,7 @@ def extraer_datos_mapa(tmx):
 
     for layer in tmx.layers:
         nombre = getattr(layer, "name", "").lower()
-        if "collision" in nombre or "colision" in nombre:
+        if "collision" in nombre or "colision" in nombre or "objetos" in nombre:
             for obj in layer:
                 if hasattr(obj, "points") and obj.points and len(obj.points) >= 3:
                     pts = [(float(p[0]), float(p[1])) for p in obj.points]
@@ -98,6 +97,7 @@ def extraer_datos_mapa(tmx):
                 if hasattr(obj, "points") and obj.points and len(obj.points) > 1:
                     rutas.append([(float(p[0]), float(p[1])) for p in obj.points])
 
+    # Fallback: buscar objetos sueltos si no hubo capas de colisión
     if not colisiones:
         for obj in tmx.objects:
             if hasattr(obj, "points") and obj.points and len(obj.points) >= 3:
@@ -140,7 +140,6 @@ def buscar_posicion_libre(
             continue
         return (x, y)
 
-    # Segundo intento sin restricción de distancia mínima
     for _ in range(80):
         x = random.randint(x0, x1)
         y = random.randint(y0, y1)
@@ -151,7 +150,7 @@ def buscar_posicion_libre(
 
 
 class JuegoSupervivencia:
-    """Controlador principal del juego de supervivencia en trinchera por oleadas (5 niveles)."""
+    """Controlador principal del juego de supervivencia en trinchera por oleadas."""
 
     def __init__(self):
         pygame.init()
@@ -160,7 +159,7 @@ class JuegoSupervivencia:
         self.config = Configuracion()
         self.window = None
         self.aplicar_pantalla()
-        pygame.display.set_caption("Bastión de Oleadas - Defensa en Trinchera (5 Niveles)")
+        pygame.display.set_caption("Bastión de Oleadas - Defensa en Trinchera")
         self.reloj = pygame.time.Clock()
 
         self.audio = AudioManager()
@@ -171,7 +170,7 @@ class JuegoSupervivencia:
         self.tutorial = TutorialInteractivo()
         self.ui = UIManager()
 
-        self.pantalla = "INICIO"  # INICIO, JUGANDO, PAUSA, INVENTARIO, CONFIG, GAME_OVER, VICTORIA
+        self.pantalla = "INICIO"
         self.pantalla_retorno_cfg = "INICIO"
         self.mostrar_controles = False
 
@@ -194,8 +193,6 @@ class JuegoSupervivencia:
 
         self.enemigos = []
         self.objetos = []
-        self.portal = None
-        self.llave_generada_nivel = False
 
         self.nivel_idx = 0
         self.oleada_idx = 0
@@ -268,17 +265,6 @@ class JuegoSupervivencia:
         self.player.posicionar(*self.spawn_jugador)
         self.player.establecer_invulnerable(1500)
 
-        # El portal aparece dentro de la trinchera al despejar las oleadas
-        pos_portal = buscar_posicion_libre(
-            self.collision_rects,
-            self.trinchera_rect,
-            evitar_punto=self.spawn_jugador,
-            dist_min=110,
-            radio=28,
-        )
-        self.portal = PortalNivel(*pos_portal)
-        self.llave_generada_nivel = False
-
         self.bullets.empty()
         self.proyectiles_enemigos.empty()
         self.objetos.clear()
@@ -291,7 +277,7 @@ class JuegoSupervivencia:
         self.proximo_spawn_item = ahora + 8500
         self.esperando_oleada_hasta = 0
         self.banner_titulo = f"NIVEL {cfg['numero']}: {cfg['nombre'].upper()}"
-        self.banner_subtitulo = f"Defiende la trinchera • {len(cfg['oleadas'])} oleadas aproximándose"
+        self.banner_subtitulo = f"Elimina a todos los enemigos • {len(cfg['oleadas'])} oleadas"
         self.banner_hasta = ahora + 3000
 
         self.audio.reproducir_musica_nivel(cfg["musica"])
@@ -328,7 +314,7 @@ class JuegoSupervivencia:
         cfg_oleada = cfg_nivel["oleadas"][oleada_idx]
         params_dif = self.config.obtener_params_dificultad()
 
-        # Área de despliegue en el lado opuesto del campo de batalla (fuera de la trinchera)
+        # Área de spawn normal (lado contrario a la trinchera)
         campo_spawn = pygame.Rect(
             min(self.map_width - 140, self.trinchera_rect.right + 160),
             36,
@@ -340,27 +326,43 @@ class JuegoSupervivencia:
         mult = (1.0 + (self.nivel_idx * 0.14) + (oleada_idx * 0.10)) * params_dif["enemigo_hp"]
 
         self.enemigos = []
+        rutas_disponibles = list(self.rutas_actuales)
+
+        # Solo una parte de los enemigos usará rutas (máximo 1 por ruta)
+        max_con_ruta = min(len(rutas_disponibles), max(1, cfg_oleada["cantidad"] // 3))
+        indices_con_ruta = set(random.sample(range(cfg_oleada["cantidad"]), max_con_ruta)) if max_con_ruta > 0 else set()
+        ruta_idx = 0
+
         for i in range(cfg_oleada["cantidad"]):
             tipo = cfg_oleada["tipos"][i % len(cfg_oleada["tipos"])]
             modo = modos[i % len(modos)]
 
-            ex, ey = buscar_posicion_libre(
-                self.collision_rects,
-                campo_spawn,
-                evitar_punto=self.player.rect.center,
-                dist_min=260,
-                radio=24,
-            )
-
-            # Rutas de aproximación hacia la trinchera según el tipo de patrullaje
-            ty_trinchera = random.randint(self.trinchera_rect.top + 40, self.trinchera_rect.bottom - 40)
-            tx_borde = self.trinchera_rect.right + 12
-            if modo == Enemy.MODO_AB:
-                ruta = [(ex, ey), (tx_borde, ty_trinchera)]
+            if i in indices_con_ruta and rutas_disponibles:
+                # Este enemigo usa una ruta del TMX
+                ruta = rutas_disponibles[ruta_idx % len(rutas_disponibles)]
+                ruta_idx += 1
+                ex, ey = ruta[0]
+                if len(ruta) == 2:
+                    modo = Enemy.MODO_AB
+                else:
+                    modo = random.choice([Enemy.MODO_WAYPOINTS, Enemy.MODO_FSM])
             else:
-                mid_x = (ex + tx_borde) // 2
-                mid_y = max(50, min(self.map_height - 50, (ey + ty_trinchera) // 2 + random.randint(-70, 70)))
-                ruta = [(ex, ey), (mid_x, mid_y), (tx_borde, ty_trinchera)]
+                # Spawn normal hacia la trinchera
+                ex, ey = buscar_posicion_libre(
+                    self.collision_rects,
+                    campo_spawn,
+                    evitar_punto=self.player.rect.center,
+                    dist_min=220,
+                    radio=24,
+                )
+                ty_trinchera = random.randint(self.trinchera_rect.top + 40, self.trinchera_rect.bottom - 40)
+                tx_borde = self.trinchera_rect.right + 12
+                if modo == Enemy.MODO_AB:
+                    ruta = [(ex, ey), (tx_borde, ty_trinchera)]
+                else:
+                    mid_x = (ex + tx_borde) // 2
+                    mid_y = max(50, min(self.map_height - 50, (ey + ty_trinchera) // 2 + random.randint(-70, 70)))
+                    ruta = [(ex, ey), (mid_x, mid_y), (tx_borde, ty_trinchera)]
 
             enemigo = Enemy(
                 ex,
@@ -389,7 +391,7 @@ class JuegoSupervivencia:
         self.ultimo_disparo = pygame.time.get_ticks()
         self.tutorial.registrar_accion("atacar")
 
-    def _soltar_drop_enemigo(self, enemigo, es_ultimo_del_nivel=False):
+    def _soltar_drop_enemigo(self, enemigo):
         dx, dy = enemigo.rect.centerx, enemigo.rect.centery
         if not punto_libre(dx, dy, self.collision_rects, radio=16):
             dx, dy = buscar_posicion_libre(
@@ -398,12 +400,6 @@ class JuegoSupervivencia:
                 evitar_punto=self.player.rect.center,
                 dist_min=40,
             )
-        if es_ultimo_del_nivel and not self.llave_generada_nivel:
-            self.objetos.append(ObjetoRecolectable(dx, dy, "llave"))
-            self.llave_generada_nivel = True
-            self.estado.agregar_notificacion("¡Cayó la Llave del Portal!", (255, 225, 80))
-            return
-
         r = random.random()
         if r < 0.30:
             tipo = "municion"
@@ -419,11 +415,7 @@ class JuegoSupervivencia:
         self.enemigos.remove(enemigo)
         self.estado.registrar_enemigo_eliminado(enemigo.puntos)
         self.estado.enemigos_restantes = self._calcular_enemigos_restantes_nivel()
-        es_ultimo = (
-            self.oleada_idx == len(const.NIVELES_CONFIG[self.nivel_idx]["oleadas"]) - 1
-            and len(self.enemigos) == 0
-        )
-        self._soltar_drop_enemigo(enemigo, es_ultimo_del_nivel=es_ultimo)
+        self._soltar_drop_enemigo(enemigo)
 
     def _recoger_objeto(self, obj):
         t = obj.tipo
@@ -451,11 +443,7 @@ class JuegoSupervivencia:
             return
 
         ok, msg = self.inventario.agregar(t, 1)
-        if t == "llave":
-            self.estado.llaves = self.inventario.contar("llave")
-            self.audio.reproducir("llave")
-            self.estado.agregar_notificacion("¡Llave guardada en Inventario!", (255, 220, 70))
-        elif ok:
+        if ok:
             self.estado.botiquines = self.inventario.contar("botiquin")
             self.audio.reproducir("recoleccion")
             self.estado.agregar_notificacion(msg, (120, 255, 165))
@@ -491,7 +479,7 @@ class JuegoSupervivencia:
                 self.proyectiles_enemigos.empty()
                 ahora = pygame.time.get_ticks()
                 self.banner_titulo = "¡HAS CAÍDO!"
-                self.banner_subtitulo = f"Reapareciendo en la trinchera... Vidas: {self.estado.vidas}"
+                self.banner_subtitulo = f"Reapareciendo... Vidas: {self.estado.vidas}"
                 self.banner_hasta = ahora + 2200
             else:
                 self.pantalla = "GAME_OVER"
@@ -831,7 +819,6 @@ class JuegoSupervivencia:
         else:
             self.audio.detener("pasos")
 
-        # Movimiento libre por el escenario respetando las colisiones del mapa (.tmx)
         self.player.movimiento(
             dx,
             dy,
@@ -925,9 +912,11 @@ class JuegoSupervivencia:
                 proj.kill()
                 self._aplicar_dano_al_jugador(proj.damage)
 
+        # ---------- PROGRESIÓN DE NIVEL (sin portal ni llave) ----------
         cfg_nivel = const.NIVELES_CONFIG[self.nivel_idx]
         if len(self.enemigos) == 0 and self.pantalla == "JUGANDO":
             if self.oleada_idx + 1 < len(cfg_nivel["oleadas"]):
+                # Siguiente oleada
                 if self.esperando_oleada_hasta == 0:
                     self.esperando_oleada_hasta = ahora + 2600
                     self.banner_titulo = f"¡OLEADA {self.oleada_idx + 1} RESISTIDA!"
@@ -939,30 +928,23 @@ class JuegoSupervivencia:
                     self.esperando_oleada_hasta = 0
                     self._iniciar_oleada(self.oleada_idx + 1)
             else:
-                if not self.portal.activo:
-                    self.portal.activo = True
-                    if not self.llave_generada_nivel:
-                        kx, ky = buscar_posicion_libre(self.collision_rects, self.trinchera_rect)
-                        self.objetos.append(ObjetoRecolectable(kx, ky, "llave"))
-                        self.llave_generada_nivel = True
-                    self.banner_titulo = "¡TRINCHERA ASEGURADA!"
-                    self.banner_subtitulo = "Recoge la Llave y entra al Portal"
-                    self.banner_hasta = ahora + 3200
-
-        # Transición de nivel al cruzar el Portal con la Llave
-        if self.portal and self.portal.activo and hb_jugador.colliderect(self.portal.rect):
-            if self.inventario.contar("llave") > 0:
-                self.inventario.consumir_tipo("llave", 1)
-                self.estado.llaves = self.inventario.contar("llave")
-                self.estado.puntaje += int(350 * self.estado.puntaje_mult)
-                self.audio.reproducir("nivel_up")
-                if self.nivel_idx + 1 < len(const.NIVELES_CONFIG):
-                    self.cargar_nivel(self.nivel_idx + 1)
-                else:
-                    self.pantalla = "VICTORIA"
-                    self.audio.detener("pasos")
-                    self.audio.detener_musica()
-                    self.audio.reproducir("victoria")
+                # Todas las oleadas del nivel terminadas → pasar de nivel
+                if self.esperando_oleada_hasta == 0:
+                    self.esperando_oleada_hasta = ahora + 2800
+                    self.banner_titulo = "¡NIVEL COMPLETADO!"
+                    self.banner_subtitulo = "Avanzando al siguiente nivel..."
+                    self.banner_hasta = self.esperando_oleada_hasta
+                    self.estado.puntaje += int(300 * self.estado.puntaje_mult)
+                    self.audio.reproducir("nivel_up")
+                elif ahora >= self.esperando_oleada_hasta:
+                    self.esperando_oleada_hasta = 0
+                    if self.nivel_idx + 1 < len(const.NIVELES_CONFIG):
+                        self.cargar_nivel(self.nivel_idx + 1)
+                    else:
+                        self.pantalla = "VICTORIA"
+                        self.audio.detener("pasos")
+                        self.audio.detener_musica()
+                        self.audio.reproducir("victoria")
 
     def _dibujar_mundo(self):
         win_w, win_h = self.window.get_size()
@@ -1003,17 +985,6 @@ class JuegoSupervivencia:
 
         ahora = pygame.time.get_ticks()
 
-        if self.portal:
-            self.portal.dibujar(
-                self.window,
-                self.camera_x,
-                self.camera_y,
-                self.zoom,
-                self.inventario.contar("llave") > 0,
-                ahora,
-                self.ui.font_xs,
-            )
-
         for obj in self.objetos:
             obj.dibujar(self.window, self.camera_x, self.camera_y, self.zoom, ahora)
 
@@ -1040,7 +1011,6 @@ class JuegoSupervivencia:
 
         self.player.dibujar(self.window, self.camera_x, self.camera_y, self.zoom, self.estado)
 
-        llave_obj = next((o for o in self.objetos if o.tipo == "llave"), None)
         self.ui.dibujar_hud(
             self.window,
             self.estado,
@@ -1050,8 +1020,8 @@ class JuegoSupervivencia:
             self.camera_x,
             self.camera_y,
             self.zoom,
-            portal=self.portal,
-            llave_obj=llave_obj,
+            portal=None,
+            llave_obj=None,
         )
 
         self.tutorial.dibujar(self.window, self.config, self.estado.nivel_actual, self.ui.font_sm, self.ui.font_xs)
